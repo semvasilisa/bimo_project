@@ -58,7 +58,7 @@ def ask_cloud(prompt):
                 url,
                 json={"prompt": prompt},
                 headers=headers,
-                timeout=(2, 10)  # 2s max connect timeout, 10s max read timeout
+                timeout=(2, 20)  # 2s max connect timeout, 10s max read timeout
             )
             response.raise_for_status()
             data = response.json()
@@ -66,6 +66,8 @@ def ask_cloud(prompt):
             if not isinstance(data, dict) or "answer" not in data:
                 raise ValueError("Invalid cloud response: missing 'answer'")
 
+        except requests.exceptions.ReadTimeout:
+            raise
         except (requests.exceptions.RequestException, ValueError) as e:
             print(f"[CLOUD] {url} failed: {e}")
             last_error = e
