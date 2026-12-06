@@ -1,0 +1,15 @@
+[Unit]
+Description=BIMO voice assistant
+After=network-online.target
+
+[Service]
+WorkingDirectory=/home/bimo_agent/BIMO
+EnvironmentFile=/home/bimo_agent/BIMO/bimo.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/bimo_agent/BIMO/.venv/bin/python bimo.py
+KillSignal=SIGINT
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
