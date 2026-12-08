@@ -25,6 +25,12 @@ def set_face(state):
     if face is not None:
         face.set_state(state)
 
+def log(msg):
+    """Print to the terminal/journal and also show the line on the screen strip."""
+    print(msg)
+    if face is not None:
+        face.set_status(msg)
+
 from touch_input import TouchInput
 
 try:
@@ -256,14 +262,14 @@ def wait_for_wake_word():
         prediction = owwModel.predict(audio_frame)
 
         if touch is not None and touch.was_tapped():
-            print("\n[BIMO] Touch detected! Say your question...")
+            log("[BIMO] Touch detected!")
             return
 
         score = prediction.get("wakeword", 0)
         print(f"\r[BIMO] Wake-word score: {score:.2f}", end="")
 
         if score > WAKE_WORD_THRESHOLD:
-            print("\n[BIMO] Wake word detected! Say your question...")
+            log("[BIMO] Wake word detected!")
             return
 
 
@@ -287,7 +293,7 @@ def record_until_silence():
         if not speech_started:
             if rms >= SILENCE_THRESHOLD:
                 speech_started = True
-                print("[BIMO] Speech detected!")
+                log("[BIMO] Speech detected!")
                 recorded_audio.append(raw_data)
             elif elapsed >= START_TIMEOUT_SECONDS:
                 print("[BIMO] No speech detected. Returning to listening.")
@@ -305,7 +311,7 @@ def record_until_silence():
                 silence_duration = 0.0
 
             if silence_duration >= SILENCE_SECONDS:
-                print("[BIMO] Silence detected. Stopping recording.")
+                log("[BIMO] Silence detected. Stopping recording.")
                 break
 
     return recorded_audio
@@ -348,7 +354,7 @@ def handle_turn():
         print("[BIMO] Didn't catch any speech.")
         return
 
-    print(f"[BIMO PROMPT]: {prompt}")
+    log(f"[BIMO PROMPT]: {prompt}")
 
     answer_start = time.perf_counter()
 
@@ -357,7 +363,7 @@ def handle_turn():
 
     answer_time = time.perf_counter() - answer_start
 
-    print(f"[BIMO AI]: {answer}")
+    log(f"[BIMO AI]: {answer}")
     print(f"[TIMING] AI answer: {answer_time:.2f} seconds")
 
     # state: SPEAKING
@@ -369,11 +375,9 @@ def handle_turn():
     speak_time = time.perf_counter() - speak_start
 
     print(f"[TIMING] Piper speech: {speak_time:.2f} seconds")
-    print(
-        f"[TIMING] TOTAL: "
-        f"{record_time + transcribe_time + answer_time + speak_time:.2f} seconds"
-    )
 
+    total_time = record_time + transcribe_time + answer_time + speak_time
+    log(f"[TIMING] TOTAL: {total_time:.2f} seconds")
 
 def resume_listening():
     """Start the microphone again and forget the old wake-word audio."""

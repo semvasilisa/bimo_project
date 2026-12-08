@@ -1,10 +1,11 @@
 import os
 import random
+from collections import deque
 import threading
 import time
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 FB_DEVICE = "/dev/fb0"
 FACES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "faces")
@@ -22,6 +23,17 @@ STATE_SETTINGS = {
 }
 START_STATE = "warmup"
 
+# Status strip at the bottom of the screen (shows the last log lines)
+STRIP_HEIGHT = 32          # pixels taken from the bottom of the screen
+STRIP_LINES = 2            # how many log lines are visible at once
+STRIP_FONT_SIZE = 13
+STRIP_MAX_CHARS = 58       # ~480 px / 8 px per character; longer text is cut
+STRIP_TEXT_COLOR = (200, 200, 200)
+STRIP_FONT_PATHS = [
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    "/usr/share/fonts/truetype/freefont/FreeMono.ttf",
+]
+
 
 class FaceDisplay:
     def __init__(self, fb_device=FB_DEVICE, faces_dir=FACES_DIR):
@@ -31,6 +43,13 @@ class FaceDisplay:
         )
         print(f"[FACE] Screen {fb_device}: {self.width}x{self.height}, "
               f"{self.bits_per_pixel} bits per pixel")
+
+        # The face uses the top part of the screen, the log strip the bottom part
+        self.face_height = self.height - STRIP_HEIGHT
+        self._strip_offset = self.face_height * self.stride   # byte position of the strip
+        self._strip_lines = deque(maxlen=STRIP_LINES)          # newest line is last
+        self._strip_font = self._load_strip_font()
+        self._write_lock = threading.Lock()   # face thread and main thread both write
 
         # state -> list of ready-to-write frames (bytes in the screen's format)
         self.frames = self._load_all_frames(faces_dir)
@@ -50,6 +69,7 @@ class FaceDisplay:
         self._stop_event.clear()
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
+        self._draw_strip()   # clear the strip (it may still hold an old picture)
 
     def set_state(self, name):
         """Change the face. Only changes a variable, so it is fast and safe to call."""
@@ -58,6 +78,16 @@ class FaceDisplay:
             return
         self._state = name   # assigning one value is atomic in Python
         self._wake.set()     # do not wait for the current delay to finish
+
+    def set_status(self, text):
+        """Add one line to the log strip at the bottom. Safe to call from any thread."""
+        text = " ".join(str(text).split())            # one line, no tabs/newlines
+        if len(text) > STRIP_MAX_CHARS:
+            text = text[:STRIP_MAX_CHARS - 3] + "..."
+        if not text:
+            return
+        self._strip_lines.append(text)                # old lines fall out by themselves
+        self._draw_strip()
 
     def stop(self):
         self._stop_event.set()
@@ -157,10 +187,12 @@ class FaceDisplay:
 
         return raw.tobytes()
 
-    def _write(self, frame_bytes):
-        """Write one full picture into the framebuffer. Returns True on success."""
+    def _write(self, frame_bytes, offset=0):
+        """Write bytes into the framebuffer, starting at byte `offset`.
+        Returns True on success."""
         try:
-            with open(self.fb_device, "wb", buffering=0) as fb:
+            with self._write_lock, open(self.fb_device, "r+b", buffering=0) as fb:
+                fb.seek(offset)
                 fb.write(frame_bytes)
             return True
         except OSError as e:
@@ -169,6 +201,29 @@ class FaceDisplay:
                 print(f"[FACE] Cannot write to {self.fb_device}: {e}")
                 self._write_error_reported = True
             return False
+
+    # ------------------------------------------------------------------
+    # The log strip
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _load_strip_font():
+        for path in STRIP_FONT_PATHS:
+            try:
+                return ImageFont.truetype(path, STRIP_FONT_SIZE)
+            except OSError:
+                continue
+        print("[FACE] No monospace font found, using the built-in one.")
+        return ImageFont.load_default()
+
+    def _draw_strip(self):
+        """Render the current log lines and write only the strip rows (about 30 KB)."""
+        image = Image.new("RGB", (self.width, STRIP_HEIGHT), (0, 0, 0))
+        draw = ImageDraw.Draw(image)
+        line_height = STRIP_HEIGHT // STRIP_LINES
+        for i, line in enumerate(list(self._strip_lines)):   # copy: another thread may append
+            draw.text((4, i * line_height + 1), line,
+                      font=self._strip_font, fill=STRIP_TEXT_COLOR)
+        self._write(self._to_fb_bytes(np.asarray(image)), offset=self._strip_offset)
 
     # ------------------------------------------------------------------
     # Loading the pictures
@@ -192,7 +247,7 @@ class FaceDisplay:
         if "idle" not in frames:
             print("[FACE] WARNING: no idle pictures, using a black screen.")
             frames["idle"] = [self._to_fb_bytes(
-                np.zeros((self.height, self.width, 3), dtype=np.uint8)
+                np.zeros((self.face_height, self.width, 3), dtype=np.uint8)
             )]
 
         return frames
@@ -200,13 +255,14 @@ class FaceDisplay:
     def _load_picture(self, path):
         # convert("RGB") drops transparency (transparent areas usually become black)
         image = Image.open(path).convert("RGB")
-        image = image.rotate(180)
 
         if image.size != (self.width, self.height):
             print(f"[FACE] {os.path.basename(path)} is {image.size[0]}x{image.size[1]}, "
                   f"resizing to {self.width}x{self.height}")
             image = image.resize((self.width, self.height))
 
+        # keep only the top rows: the bottom rows belong to the log strip
+        image = image.crop((0, 0, self.width, self.face_height))
         return self._to_fb_bytes(np.asarray(image))
 
 
@@ -218,6 +274,7 @@ if __name__ == "__main__":
         for demo_state in STATE_SETTINGS:
             print(f"[FACE] Showing: {demo_state}")
             face.set_state(demo_state)
+            face.set_status(f"[DEMO] state: {demo_state}")
             time.sleep(4)
     except KeyboardInterrupt:
         pass
