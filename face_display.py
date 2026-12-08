@@ -17,7 +17,7 @@ STATE_SETTINGS = {
     "idle": (0.5, "cycle"),
     "listening": (0.5, "cycle"),
     "thinking": (0.4, "cycle"),
-    "speaking": (0.2, "random"),
+    "speaking": (0.4, "random"),
     "error": (0.5, "cycle"),
 }
 START_STATE = "warmup"
