@@ -13,7 +13,7 @@ import time
 
 import numpy as np
 
-FB_DEVICE = sys.argv[1] if len(sys.argv) > 1 else "/dev/fb1"
+FB_DEVICE = sys.argv[1] if len(sys.argv) > 1 else "/dev/fb0"
 SYS_DIR = f"/sys/class/graphics/{os.path.basename(FB_DEVICE)}"
 
 
