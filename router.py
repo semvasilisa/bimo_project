@@ -19,6 +19,7 @@ headers = {
     "x-bimo-token": bimo_token
 }
 
+last_route = ""   # "Laptop" or "Cloud"; set by answer_question()
 
 def get_url_list(name):
     """Read a comma-separated list of addresses from an environment variable."""
@@ -171,6 +172,8 @@ def limit_sentences(text, max_sentences=3, max_words=40):
 
 
 def answer_question(prompt):
+    global last_route
+    last_route = ""
     if needs_realtime(prompt):
         try:
             start_time = time.perf_counter()
@@ -180,6 +183,7 @@ def answer_question(prompt):
             end_time = time.perf_counter()
 
             print("[BIMO AI]: Cloud response")
+            last_route = "Cloud"
 
             print(f"Response received at: {end_time:.3f} seconds")
             print(f"Total request time: {end_time - start_time:.2f} seconds")
@@ -196,10 +200,12 @@ def answer_question(prompt):
 
                 end_time = time.perf_counter()
                 print("[BIMO AI]: Laptop fallback")
+                last_route = "Laptop"
                 print(f"Response received at: {end_time:.3f} seconds")
                 print(f"Total request time: {end_time - start_time:.2f} seconds")
                 return limit_sentences(answer)
             except Exception as local_error:
+                last_route = "Failed"
                 return ROUTER_FAILURE_SENTENCE
 
     try:
@@ -210,11 +216,13 @@ def answer_question(prompt):
         end_time = time.perf_counter()
 
         print("[BIMO AI]: Laptop response")
+        last_route = "Laptop"
         print(f"Response received at: {end_time:.3f} seconds")
         print(f"Total request time: {end_time - start_time:.2f} seconds")     
         return limit_sentences(answer)
 
     except Exception as e:
+        last_route = "Failed"
         print(f"Laptop ollama failed: {e}")
         return ROUTER_FAILURE_SENTENCE
 

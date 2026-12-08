@@ -11,6 +11,7 @@ import numpy as np
 from openwakeword.model import Model  # wake-word detection model
 from piper import PiperVoice
 
+import router
 from router import answer_question, ROUTER_FAILURE_SENTENCE
 from face_display import FaceDisplay
 
@@ -364,6 +365,7 @@ def handle_turn():
     answer_time = time.perf_counter() - answer_start
 
     log(f"[BIMO AI]: {answer}")
+    log(f"[BIMO AI]: {router.last_route} response") 
     print(f"[TIMING] AI answer: {answer_time:.2f} seconds")
 
     # state: SPEAKING
