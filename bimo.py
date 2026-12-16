@@ -34,9 +34,26 @@ def log(msg):
 
 from touch_input import TouchInput
 
+
+def request_shutdown():
+    log("[BIMO] Triple tap detected!")
+    log("[BIMO] Shutting down the system...")
+
+    stop_microphone()
+
+    subprocess.run(
+        ["sudo", "shutdown", "now"],
+        check=False
+    )
+
 try:
     touch = TouchInput()
+
+    # Register shutdown callback BEFORE starting touch monitoring
+    touch.set_shutdown_callback(request_shutdown)
+
     touch.start()
+
 except Exception as e:
     print(f"[TOUCH] Disabled: {e}")
     touch = None
