@@ -42,7 +42,7 @@ def request_shutdown():
     stop_microphone()
 
     subprocess.run(
-        ["sudo", "shutdown", "now"],
+        ["sudo", "/usr/sbin/shutdown", "now"],
         check=False
     )
 
